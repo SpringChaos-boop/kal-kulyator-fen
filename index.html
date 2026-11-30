@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Калькулятор деятельности Фэн</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  /* ---------- Цветовые переменные ---------- */
+  :root {
+    --bg-body: #e0f2f1;
+    --bg-card: #ffffff;
+    --text-main: #004d40;
+    --text-muted: #607d8b;
+    --primary: #00897b;
+    --primary-hover: #00695c;
+    --accent-gold: #d4af37;
+    --border: #b2dfdb;
+    --error-bg: #ffebee;
+    --error-text: #c62828;
+    --error-border: #ffcdd2;
+    --table-stripe: #f1f8e9;
+    --table-header: #e0f2f1;
+    --shadow: 0 4px 10px rgba(0,0,0,0.05);
+  }
+
+  [data-theme="dark"] {
+    --bg-body: #0f172a;
+    --bg-card: #1e293b;
+    --text-main: #e2e8f0;
+    --text-muted: #94a3b8;
+    --primary: #06b6d4;
+    --primary-hover: #0891b2;
+    --accent-gold: #fbbf24;
+    --border: #334155;
+    --error-bg: #451a1a;
+    --error-text: #fca5a5;
+    --error-border: #7f1d1d;
+    --table-stripe: #1e293b;
+    --table-header: #0f172a;
+    --shadow: 0 4px 10px rgba(0,0,0,0.3);
+  }
+
+  /* ---------- Общие стили ---------- */
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    margin: 0;
+    padding: 30px 20px;
+    background-color: var(--bg-body);
+    color: var(--text-main);
+    transition: background-color 0.3s ease, color 0.3s ease;
+    line-height: 1.5;
+  }
+
+  /* ---------- Контейнер ---------- */
+  .app-container { max-width: 1300px; margin: 0 auto; }
+
+  /* ---------- Шапка ---------- */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+  }
+  h1 { font-size: 1.8em; margin: 0; color: var(--text-main); }
+
+  .theme-toggle {
+    background: var(--bg-card); color: var(--text-main);
+    border: 1px solid var(--border);
+    width: 42px; height: 42px; padding: 0;
+    border-radius: 50%; cursor: pointer;
+    display: grid; place-items: center;
+    font-size: 22px; line-height: 1;
+    transition: all 0.3s ease;
+    box-shadow: var(--shadow);
+  }
+  .theme-toggle:hover { border-color: var(--primary); transform: scale(1.05); }
+
+  /* ---------- Макет ---------- */
+  .layout { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 20px; }
+  .main-column { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+  .sidebar { width: 280px; flex-shrink: 0; position: sticky; top: 20px; }
+
+  /* ---------- Панели ---------- */
+  .panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+    transition: background-color 0.3s ease, border-color 0.3s ease;
+  }
+
+  .hint { color: var(--text-muted); font-size: 14px; margin: 0 0 16px; }
+
+  textarea {
+    width: 100%; min-height: 280px; font-family: Consolas, monospace;
+    font-size: 14px; padding: 12px; border: 1px solid var(--border);
+    border-radius: 8px; resize: vertical; background: var(--bg-body);
+    color: var(--text-main); transition: border-color 0.3s ease;
+  }
+  textarea:focus { outline: none; border-color: var(--primary); }
+
+  .buttons { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    padding: 10px 20px; font-size: 14px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg-card); color: var(--text-main);
+    transition: all 0.2s ease;
+  }
+  button:hover:not(:disabled) { background: var(--bg-body); border-color: var(--primary); }
+  button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* ---------- Ошибки ---------- */
+  .errors {
+    background: var(--error-bg); border: 1px solid var(--error-border);
+    border-radius: 8px; padding: 16px;
+    transition: background-color 0.3s ease;
+  }
+  .errors h2 { font-size: 1.1em; margin: 0 0 10px; color: var(--error-text); }
+  .errors ul { margin: 0; padding-left: 20px; }
+  .errors li { color: var(--error-text); font-size: 14px; margin: 6px 0; }
+
+  /* ---------- Таблица результатов ---------- */
+  .results { overflow-x: auto; }
+  .results h2 { font-size: 1.2em; margin: 0 0 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    font-size: 14px; text-align: left;
+  }
+  th {
+    background: var(--table-header); font-weight: 600;
+    color: var(--text-main); white-space: nowrap;
+  }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.center, td.center { text-align: center; }
+  tr:nth-child(even) td { background: var(--table-stripe); }
+  tr:last-child td { border-bottom: none; }
+
+  /* ---------- Боковая панель ---------- */
+  .sidebar h2 { font-size: 1.1em; margin: 0 0 16px; text-align: center; }
+
+  .link-btn {
+    display: block; text-align: center; text-decoration: none;
+    background: var(--primary); color: #fff; padding: 10px;
+    border-radius: 8px; margin-bottom: 8px; font-weight: 600; font-size: 14px;
+    transition: background 0.2s;
+  }
+  .link-btn:hover { background: var(--primary-hover); }
+
+  .alt-link {
+    display: block; text-align: center; font-size: 12px;
+    color: var(--text-muted); text-decoration: none; margin-bottom: 16px;
+  }
+  .alt-link:hover { color: var(--primary); text-decoration: underline; }
+
+  /* ---------- Герб в сайдбаре ---------- */
+  .sidebar-heraldry {
+    text-align: center;
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+  .sidebar-heraldry img {
+    max-width: 100%; height: auto; max-height: 160px;
+    object-fit: contain;
+    filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1));
+  }
+
+  /* ---------- Подвал ---------- */
+  .footer {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 14px;
+    padding: 20px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+  .footer b { color: var(--text-main); }
+
+  /* Адаптивность */
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    .sidebar { width: 100%; position: static; order: -1; }
+    .header { flex-direction: column; gap: 15px; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-container">
+
+  <div class="header">
+    <h1>Калькулятор деятельности Фэн</h1>
+    <button class="theme-toggle" onclick="toggleTheme()" id="themeBtn" title="Переключить тему">🌙</button>
+  </div>
+
+  <div class="layout">
+
+    <div class="main-column">
+      <div class="panel">
+        <p class="hint">
+          Вставьте один или несколько отчётов. Блоки разделяются <b>пустой строкой</b>.<br>
+          Поддерживаются: <b>Патруль</b>, <b>Дозор</b>, <b>Сбор без участников</b>.<br>
+          Отчёты о занятии локации и «начинаю дозор» тихо игнорируются.<br>
+          Проверяется формат: пропущенные запятые, точки и скобки — ошибка.
+        </p>
+
+        <textarea id="input" placeholder="Патруль, дата и время — 18.11 | 14:00
+Собирающий: Горицвет [1705753]
+Участники: Свистопляска [1712250], Злая Ведьма [1711201]
+Гости: Мин Сюанчжи [1630886] ✝, Растворённые Печали [1715495] *
+Нарушители: —
+
+Дозор, дата — 18.11
+Дозорный: Горицвет [1705753]
+Время: 13:00 — 14:00 [1:00]
+Место дозора: Развилка"></textarea>
+
+        <div class="buttons">
+          <button class="primary" onclick="calculate()">Посчитать</button>
+          <button onclick="clearAll()">Очистить</button>
+          <button id="exportBtn" onclick="exportExcel()" disabled>Экспорт в Excel</button>
+          <button onclick="loadSample()">Загрузить пример</button>
+        </div>
+      </div>
+
+      <div id="errors"></div>
+      <div id="results"></div>
+    </div>
+
+    <div class="sidebar">
+      <div class="panel">
+        <h2>Полезные ссылки</h2>
+        <a href="https://catwar.su/blog995116" class="link-btn" target="_blank">Блог ветви Фэн</a>
+        <a href="https://catwar.net/blog995116" class="alt-link" target="_blank">Если .su не открывается — нажмите сюда (.net)</a>
+        <a href="https://docs.google.com/spreadsheets/d/1IMWwwcbU-aR2um1iQXYBf-sIgypNDStVHUyc-LcSiKs/edit?gid=905471355#gid=905471355" class="link-btn" target="_blank">Таблица активности</a>
+        <a href="https://docs.google.com/document/d/15OAgR6DeXQ-B2MvXxwtDvvNQ2xWepkb1gbhQ-ej3RXc/edit?usp=sharing" class="link-btn" target="_blank">Архив Фэн</a>
+
+        <div class="sidebar-heraldry">
+          <img src="heraldry.png" alt="Герб" onerror="this.style.display='none'">
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    Калькулятор разработан игроком <b>Горицвет [1705753] | Евгенией Ставропольской</b>.<br>
+    По всем вопросам обращаться к этому человеку.
+  </div>
+
+</div>
+
+<script>
+let currentRows = [];
+
+/* ---------- Тема ---------- */
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  const btn = document.getElementById('themeBtn');
+  if (theme === 'dark') {
+    btn.innerHTML = '☀️';
+    btn.title = 'Включить светлую тему';
+  } else {
+    btn.innerHTML = '🌙';
+    btn.title = 'Включить тёмную тему';
+  }
+  localStorage.setItem('calc-theme', theme);
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'light';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+(function initTheme() {
+  const saved = localStorage.getItem('calc-theme');
+  if (saved) {
+    applyTheme(saved);
+  } else {
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(prefersDark ? 'dark' : 'light');
+  }
+})();
+
+/* ---------- Утилиты ---------- */
+
+function normalizeInput(text) {
+  return text.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+}
+
+function stripNoiseLines(text) {
+  const out = [];
+  for (const line of text.split('\n')) {
+    const t = line.trim();
+    if (/^#\d+\s.*@.*$/i.test(t)) continue;
+    if (/^Ответить\s*\|\s*Цитировать/i.test(t)) continue;
+    if (/^Жалоба$/i.test(t)) continue;
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+
+function splitBlocks(input) {
+  return input.split(/\n\s*\n/).map(b => b.trim()).filter(b => b !== '');
+}
+
+function getBlockType(block) {
+  const first = block.split('\n')[0].trim();
+  return first.replace(/\[[^\]]*\]\s*$/, '').trim();
+}
+
+/* ---------- Определение типа по заголовку ---------- */
+
+function identifyType(header) {
+  const h = header.trim();
+  if (/^патруль,\s*дата и время\s*[—–-]\s*\S/i.test(h)) return 'patrol';
+  if (/^дозор,\s*дата\s*[—–-]\s*\S/i.test(h)) return 'dozor';
+  if (/^сбор без участников,\s*дата\s*[—–-]\s*\S/i.test(h)) return 'sbor';
+  return null;
+}
+
+/* ---------- Проверка скобок ---------- */
+
+function checkBrackets(str) {
+  let balance = 0;
+  for (const ch of str) {
+    if (ch === '[') balance++;
+    else if (ch === ']') {
+      balance--;
+      if (balance < 0) return 'Пропущена открывающая скобка [';
+    }
+  }
+  if (balance > 0) return 'Пропущена закрывающая скобка ]';
+  return null;
+}
+
+/* ---------- Проверка запятых в списке имён ---------- */
+
+function checkMissingComma(str, lastEnd, items) {
+  const tail = str.substring(lastEnd).trim();
+  if (tail === '') return null;
+  const tailMatch = tail.match(/^[.,;]?\s*(.+?)\s*\[(\d+)\]/);
+  if (!tailMatch) return null;
+  const nextName = tailMatch[1].trim();
+  const prevName = items.length > 0 ? items[items.length - 1].name : null;
+  if (prevName) return `Пропущена запятая между «${prevName}» и «${nextName}»`;
+  return `Пропущена запятая перед «${nextName}»`;
+}
+
+/* ---------- Парсеры имён ---------- */
+
+function parsePersonIdOnly(str) {
+  str = str.trim().replace(/\.+\s*$/, '');
+
+  const bracketErr = checkBrackets(str);
+  if (bracketErr) return { error: `${bracketErr} в «${str}»` };
+
+  if (!/\[/.test(str) && /\d{4,}/.test(str)) {
+    return { error: `Пропущены скобки вокруг ID в «${str}»` };
+  }
+
+  const m = str.match(/^(.+?)\s*\[(\d+)\]$/);
+  if (!m) return { error: `Не удалось разобрать имя и ID: "${str}"` };
+  return { person: { name: m[1].trim(), id: m[2] } };
+}
+
+function parseNameListIdOnly(str) {
+  str = str.trim().replace(/\.+\s*$/, '');
+
+  const bracketErr = checkBrackets(str);
+  if (bracketErr) return { error: `${bracketErr} в списке участников` };
+
+  if (!/\[/.test(str) && /\d{4,}/.test(str)) {
+    return { error: 'Пропущены скобки вокруг ID в списке участников' };
+  }
+
+  const re = /(?:^|[,;]+\s*)([^\[]+?)\s*\[(\d+)\]/g;
+  const items = [];
+  let m, lastEnd = 0;
+
+  while ((m = re.exec(str)) !== null) {
+    const gap = str.substring(lastEnd, m.index);
+    if (gap.trim() !== '') {
+      const prevName = items.length > 0 ? items[items.length - 1].name : null;
+      const nextName = m[1].trim();
+      if (prevName) return { error: `Пропущена запятая между «${prevName}» и «${nextName}»` };
+      return { error: `Непонятный текст перед «${nextName}»: "${gap.trim()}"` };
+    }
+    items.push({ name: m[1].trim(), id: m[2] });
+    lastEnd = m.index + m[0].length;
+  }
+
+  const commaErr = checkMissingComma(str, lastEnd, items);
+  if (commaErr) return { error: commaErr };
+
+  const tail = str.substring(lastEnd).trim();
+  if (tail !== '') return { error: `Непонятный текст в конце списка имён: "${tail}"` };
+  if (items.length === 0) return { error: 'Список имён пуст' };
+  return { items };
+}
+
+/* ---------- Парсер гостей: Name [ID] ✝ / * ---------- */
+
+function parseGuestList(str) {
+  str = str.trim().replace(/\.+\s*$/, '');
+
+  const bracketErr = checkBrackets(str);
+  if (bracketErr) return { error: `${bracketErr} в списке гостей` };
+
+  if (!/\[/.test(str) && /\d{4,}/.test(str)) {
+    return { error: 'Пропущены скобки вокруг ID в списке гостей' };
+  }
+
+  // Символ необязателен в основной регулярке, чтобы поймать его отсутствие.
+  const re = /(?:^|[,;]+\s*)([^\[\],;]+?)\s*\[(\d+)\]\s*([✝*]?)/g;
+  const items = [];
+  let m, lastEnd = 0;
+
+  while ((m = re.exec(str)) !== null) {
+    const gap = str.substring(lastEnd, m.index);
+    if (gap.trim() !== '') {
+      const prevName = items.length > 0 ? items[items.length - 1].name : null;
+      const nextName = m[1].trim();
+      if (prevName) return { error: `Пропущена запятая между «${prevName}» и «${nextName}»` };
+      return { error: `Непонятный текст перед «${nextName}»: "${gap.trim()}"` };
+    }
+    if (!m[3]) {
+      return { error: `У гостя «${m[1].trim()}» отсутствует символ ✝ или *` };
+    }
+    items.push({ name: m[1].trim(), id: m[2], mark: m[3] });
+    lastEnd = m.index + m[0].length;
+  }
+
+  const tail = str.substring(lastEnd).trim();
+  if (tail !== '') {
+    const tm = tail.match(/^[.,;]?\s*(.+?)\s*\[(\d+)\]\s*([✝*])/);
+    if (tm) return { error: `Пропущена запятая перед «${tm[1].trim()}»` };
+    const tmNoSym = tail.match(/^[.,;]?\s*(.+?)\s*\[(\d+)\]/);
+    if (tmNoSym) return { error: `У гостя «${tmNoSym[1].trim()}» отсутствует символ ✝ или *` };
+    return { error: `Непонятный текст в конце списка гостей: "${tail}"` };
+  }
+
+  if (items.length === 0) return { error: 'Список гостей пуст' };
+  return { items };
+}
+
+function checkDuplicates(people) {
+  const nameToId = new Map();
+  const idToName = new Map();
+  for (const p of people) {
+    if (nameToId.has(p.name) && nameToId.get(p.name) !== p.id) {
+      return `у имени "${p.name}" два разных ID — [${nameToId.get(p.name)}] и [${p.id}]`;
+    }
+    if (idToName.has(p.id) && idToName.get(p.id) !== p.name) {
+      return `у ID [${p.id}] два разных имени — "${idToName.get(p.id)}" и "${p.name}"`;
+    }
+    nameToId.set(p.name, p.id);
+    idToName.set(p.id, p.name);
+  }
+  return null;
+}
+
+function uniquePeople(people) {
+  const map = new Map();
+  for (const p of people) {
+    if (!map.has(p.id)) map.set(p.id, { id: p.id, name: p.name });
+  }
+  return Array.from(map.values());
+}
+
+/* ---------- Парсеры блоков ---------- */
+
+function parsePatrol(lines) {
+  let collectorRaw = null;
+  let participantsRaw = null;
+  let guestsRaw = null;
+  let violatorsFound = false;
+
+  for (const line of lines) {
+    let m;
+    if ((m = line.match(/^Собирающий:\s*(.*)$/i))) collectorRaw = m[1];
+    else if ((m = line.match(/^Участники:\s*(.*)$/i))) participantsRaw = m[1];
+    else if ((m = line.match(/^Гости:\s*(.*)$/i))) guestsRaw = m[1];
+    else if (/^Нарушители:/i.test(line)) violatorsFound = true;
+  }
+
+  if (collectorRaw === null) return { error: 'Не найдена строка «Собирающий:»' };
+  if (participantsRaw === null) return { error: 'Не найдена строка «Участники:»' };
+  if (!violatorsFound) return { error: 'Не найдена строка «Нарушители:»' };
+
+  const cp = parsePersonIdOnly(collectorRaw);
+  if (cp.error) return { error: cp.error };
+
+  const pp = parseNameListIdOnly(participantsRaw);
+  if (pp.error) return { error: pp.error };
+
+  // Гости (опционально)
+  let guests = [];
+  if (guestsRaw !== null) {
+    const g = guestsRaw.trim();
+    if (g === '') return { error: 'Строка «Гости:» пуста (для отсутствия гостей нужен прочерк)' };
+    if (!/^[—–-]+$/.test(g)) {
+      const gp = parseGuestList(g);
+      if (gp.error) return { error: gp.error };
+      guests = gp.items;
+    }
+  }
+
+  // Гость не может быть в «Участники» или «Собирающий»; гость не должен дублироваться
+  const participantIds = new Set(pp.items.map(p => p.id));
+  const seenGuestIds = new Set();
+  for (const g of guests) {
+    if (participantIds.has(g.id)) {
+      return { error: `Гость «${g.name}» [${g.id}] указан также в участниках` };
+    }
+    if (g.id === cp.person.id) {
+      return { error: `Гость «${g.name}» [${g.id}] указан также как собирающий` };
+    }
+    if (seenGuestIds.has(g.id)) {
+      return { error: `Гость [${g.id}] указан дважды в строке «Гости:»` };
+    }
+    seenGuestIds.add(g.id);
+  }
+
+  const everyone = uniquePeople([
+    cp.person,
+    ...pp.items,
+    ...guests.map(g => ({ name: g.name, id: g.id })),
+  ]);
+  const dupError = checkDuplicates(everyone);
+  if (dupError) return { error: dupError };
+
+  // Начисления: собирающий +1 сбор (патруль — только если в участниках);
+  // участники +1 патруль; гости +1 патруль с меткой.
+  const contributions = [];
+  contributions.push({ id: cp.person.id, name: cp.person.name, patrols: 0, dozors: 0, sbors: 1, guestMark: null });
+  for (const p of uniquePeople(pp.items)) {
+    contributions.push({ id: p.id, name: p.name, patrols: 1, dozors: 0, sbors: 0, guestMark: null });
+  }
+  for (const g of guests) {
+    contributions.push({ id: g.id, name: g.name, patrols: 1, dozors: 0, sbors: 0, guestMark: g.mark });
+  }
+
+  return { allPeople: everyone, contributions };
+}
+
+function parseDozorNew(lines) {
+  let dozorRaw = null;
+  let timeRaw = null;
+
+  for (const line of lines) {
+    let m;
+    if ((m = line.match(/^Дозорный:\s*(.+)$/i))) dozorRaw = m[1];
+    else if ((m = line.match(/^Время:\s*(.+)$/i))) timeRaw = m[1];
+  }
+
+  if (!dozorRaw) return { error: 'Не найдена строка «Дозорный:»' };
+  if (!timeRaw) return { error: 'Не найдена строка «Время:»' };
+
+  const p = parsePersonIdOnly(dozorRaw);
+  if (p.error) return { error: p.error };
+
+  const t = timeRaw.trim();
+
+  const tm = t.match(/^(\d{1,2}):(\d{2})\s*[—–-]\s*(\d{1,2}):(\d{2})\s*\[(\d{1,2}):(\d{2})\]$/);
+  if (!tm) {
+    if (!/\[/.test(t)) {
+      return { error: 'Отсутствуют скобки с длительностью в строке «Время:» (пример: [1:00])' };
+    }
+    return { error: `Не удалось разобрать время дозора: "${t}"` };
+  }
+
+  const h1 = parseInt(tm[1], 10), m1 = parseInt(tm[2], 10);
+  const h2 = parseInt(tm[3], 10), m2 = parseInt(tm[4], 10);
+  const bh = parseInt(tm[5], 10), bm = parseInt(tm[6], 10);
+
+  if (h1 > 23 || h2 > 23 || bh > 23 || m1 > 59 || m2 > 59 || bm > 59) {
+    return { error: `Некорректное время дозора: "${t}"` };
+  }
+
+  let start = h1 * 60 + m1;
+  let end = h2 * 60 + m2;
+  if (end < start) end += 24 * 60;
+
+  const duration = end - start;
+  const bracketDuration = bh * 60 + bm;
+
+  if (duration !== bracketDuration) {
+    return { error: `Время в скобках [${tm[5]}:${tm[6]}] не совпадает с интервалом ${tm[1]}:${tm[2]} — ${tm[3]}:${tm[4]}` };
+  }
+  if (duration < 60) {
+    return { error: `Дозор меньше 1 часа: "${t}"` };
+  }
+
+  const hours = duration / 60;
+
+  return {
+    allPeople: [p.person],
+    contributions: [{ id: p.person.id, name: p.person.name, patrols: 0, dozors: hours, sbors: 0, guestMark: null }],
+  };
+}
+
+function parseSbor(lines) {
+  let collectorRaw = null;
+
+  for (const line of lines) {
+    const m = line.match(/^Собирающий:\s*(.+)$/i);
+    if (m) { collectorRaw = m[1]; break; }
+  }
+
+  if (!collectorRaw) return { error: 'Не найдена строка «Собирающий:»' };
+
+  const cp = parsePersonIdOnly(collectorRaw);
+  if (cp.error) return { error: cp.error };
+
+  const hasPhrase = lines.some(l =>
+    /Сбор\s+провед[её]н,?\s+желающих\s+пойти\s+в\s+патруль\s+не\s+было\.?/i.test(l)
+  );
+  if (!hasPhrase) {
+    return { error: 'Не найдена строка «Сбор проведён, желающих пойти в патруль не было.»' };
+  }
+
+  return {
+    allPeople: [cp.person],
+    contributions: [{ id: cp.person.id, name: cp.person.name, patrols: 0, dozors: 0, sbors: 1, guestMark: null }],
+  };
+}
+
+/* ---------- Игнорируемые блоки ---------- */
+
+function isIgnoredBlock(block) {
+  if (/занял[аи]?\s+(локаци[юи]|маршрут)/i.test(block)) return true;
+  if (/^\s*Я\s*,/i.test(block.trim()) && /начинаю\s+дозор/i.test(block)) return true;
+  return false;
+}
+
+function parseBlock(block) {
+  const lines = block.split('\n').map(l => l.trim()).filter(l => l !== '');
+  if (lines.length === 0) return { error: 'Пустой блок' };
+
+  const type = identifyType(lines[0]);
+  if (!type) {
+    if (isIgnoredBlock(block)) return { ignored: true };
+    return { error: `Неизвестный тип отчёта: "${lines[0]}"` };
+  }
+
+  switch (type) {
+    case 'patrol': return parsePatrol(lines);
+    case 'dozor':  return parseDozorNew(lines);
+    case 'sbor':   return parseSbor(lines);
+    default:       return { error: `Неизвестный тип отчёта: "${lines[0]}"` };
+  }
+}
+
+/* ---------- Основной расчёт ---------- */
+
+function calculate() {
+  const raw = document.getElementById('input').value;
+  if (!raw.trim()) {
+    document.getElementById('errors').innerHTML =
+      '<div class="errors"><h2>⚠ Внимание</h2><ul><li>Вставьте отчёты в поле ввода.</li></ul></div>';
+    document.getElementById('results').innerHTML = '';
+    document.getElementById('exportBtn').disabled = true;
+    currentRows = [];
+    return;
+  }
+
+  const cleaned = stripNoiseLines(normalizeInput(raw));
+  const blocks = splitBlocks(cleaned);
+  const errors = [];
+  const nameToId = new Map();
+  const idToName = new Map();
+  const guestMarks = new Map();
+  const aggregates = new Map();
+
+  blocks.forEach((block, idx) => {
+    const blockType = getBlockType(block);
+    const result = parseBlock(block);
+
+    if (result.ignored) return;
+    if (result.error) {
+      errors.push({ num: idx + 1, type: blockType, message: result.error });
+      return;
+    }
+
+    // Кросс-проверка имя ↔ ID
+    let crossError = null;
+    for (const p of result.allPeople) {
+      if (nameToId.has(p.name) && nameToId.get(p.name) !== p.id) {
+        crossError = `у имени "${p.name}" два разных ID — [${nameToId.get(p.name)}] и [${p.id}]`;
+        break;
+      }
+      if (idToName.has(p.id) && idToName.get(p.id) !== p.name) {
+        crossError = `у ID [${p.id}] два разных имени — "${idToName.get(p.id)}" и "${p.name}"`;
+        break;
+      }
+    }
+    // Кросс-проверка символов гостей
+    if (!crossError) {
+      for (const c of result.contributions) {
+        if (c.guestMark) {
+          const prev = guestMarks.get(c.id);
+          if (prev && prev !== c.guestMark) {
+            crossError = `у гостя «${c.name}» [${c.id}] разные символы в разных отчётах: ${prev} и ${c.guestMark}`;
+            break;
+          }
+        }
+      }
+    }
+    if (crossError) {
+      errors.push({ num: idx + 1, type: blockType, message: crossError });
+      return;
+    }
+
+    for (const p of result.allPeople) {
+      if (!nameToId.has(p.name)) nameToId.set(p.name, p.id);
+      if (!idToName.has(p.id)) idToName.set(p.id, p.name);
+    }
+    for (const c of result.contributions) {
+      if (c.guestMark) guestMarks.set(c.id, c.guestMark);
+    }
+
+    for (const c of result.contributions) {
+      if (!aggregates.has(c.id)) {
+        aggregates.set(c.id, { name: c.name, id: c.id, patrols: 0, dozors: 0, sbors: 0, guestMark: null });
+      }
+      const a = aggregates.get(c.id);
+      a.patrols += c.patrols;
+      a.dozors += c.dozors;
+      a.sbors += c.sbors;
+      if (c.guestMark) a.guestMark = c.guestMark;
+    }
+  });
+
+  const rows = Array.from(aggregates.values()).sort((a, b) => {
+    if (b.patrols !== a.patrols) return b.patrols - a.patrols;
+    if (b.dozors !== a.dozors) return b.dozors - a.dozors;
+    return a.name.localeCompare(b.name, 'ru');
+  });
+
+  currentRows = rows;
+  renderErrors(errors);
+  renderResults(rows);
+}
+
+/* ---------- Рендер ---------- */
+
+function renderErrors(errors) {
+  const el = document.getElementById('errors');
+  if (errors.length === 0) { el.innerHTML = ''; return; }
+  el.innerHTML =
+    `<div class="errors"><h2>⚠ Ошибки (${errors.length})</h2><ul>` +
+    errors.map(e =>
+      `<li>Отчет №${e.num} «${escapeHtml(e.type)}»: ${escapeHtml(e.message)}. Отчет пропущен.</li>`
+    ).join('') +
+    '</ul></div>';
+}
+
+function formatDozors(v) {
+  if (Number.isInteger(v)) return String(v);
+  return v.toFixed(2).replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
+}
+
+function renderResults(rows) {
+  const el = document.getElementById('results');
+  const btn = document.getElementById('exportBtn');
+  if (rows.length === 0) { el.innerHTML = ''; btn.disabled = true; return; }
+
+  el.innerHTML =
+    '<div class="panel results"><h2>Результаты</h2>' +
+    '<table><thead><tr>' +
+    '<th>Имя</th><th>ID</th>' +
+    '<th class="num">Патрули</th>' +
+    '<th class="num">Дозоры</th>' +
+    '<th class="center">Гости</th>' +
+    '<th class="num">Сборы</th>' +
+    '</tr></thead><tbody>' +
+    rows.map(r =>
+      `<tr>
+        <td>${escapeHtml(r.name)}</td>
+        <td>${escapeHtml(r.id)}</td>
+        <td class="num">${r.patrols}</td>
+        <td class="num">${formatDozors(r.dozors)}</td>
+        <td class="center">${r.guestMark ? escapeHtml(r.guestMark) : ''}</td>
+        <td class="num">${r.sbors}</td>
+      </tr>`
+    ).join('') +
+    '</tbody></table></div>';
+  btn.disabled = false;
+}
+
+/* ---------- Экспорт ---------- */
+
+function exportExcel() {
+  if (!currentRows.length) return;
+
+  const data = currentRows.map(r => ({
+    'Имя': r.name,
+    'ID': r.id,
+    'Патрули': r.patrols,
+    'Дозоры': r.dozors,
+    'Гости': r.guestMark || '',
+    'Сборы': r.sbors,
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(data);
+  ws['!cols'] = [
+    { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 12 },
+  ];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Результаты');
+
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const ts = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}`;
+  XLSX.writeFile(wb, `результаты_${ts}.xlsx`);
+}
+
+/* ---------- Кнопки ---------- */
+
+function clearAll() {
+  document.getElementById('input').value = '';
+  document.getElementById('errors').innerHTML = '';
+  document.getElementById('results').innerHTML = '';
+  document.getElementById('exportBtn').disabled = true;
+  currentRows = [];
+}
+
+function loadSample() {
+  document.getElementById('input').value = `Патруль, дата и время — 18.11 | 14:00
+Собирающий: Горицвет [1705753]
+Участники: Свистопляска [1712250], Злая Ведьма [1711201]
+Гости: Мин Сюанчжи [1630886] ✝, Растворённые Печали [1715495] *
+Нарушители: —
+
+Дозор, дата — 18.11
+Дозорный: Горицвет [1705753]
+Время: 13:00 — 14:00 [1:00]
+Место дозора: Развилка
+
+Сбор без участников, дата — 18.11 | 14:00
+Собирающий: Горицвет [1705753]
+Сбор проведён, желающих пойти в патруль не было.
+
+Патруль, дата и время — 19.11 | 12:00
+Собирающий: Казнь [1363951]
+Участники: Речной Монстр [1398938]
+Нарушители: —
+
+Дозор, дата — 19.11
+Дозорный: Казнь [1363951]
+Время: 22:30 — 00:30 [2:00]
+Место дозора: Развилка
+
+Я, Горицвет [1705753], заняла локацию Развилка.`;
+}
+</script>
+</body>
+</html>
